@@ -1,0 +1,10 @@
+/* === Markup === */
+
+.va-markup-code pre {
+    padding-right: 4rem;
+}
+
+.va-markup-code [data-va-copy-code] {
+    top: 6px;
+    right: 6px;
+}

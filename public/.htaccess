@@ -1,0 +1,14 @@
+RewriteEngine On
+
+# /ddl direkt ausliefern (bewusster Download-Bereich außerhalb von Vano)
+RewriteCond %{REQUEST_URI} ^/ddl/
+RewriteRule ^ - [L]
+
+# Statische Dateien ignorieren
+RewriteCond %{REQUEST_URI} \.(css|js|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot|otf|webp)$ [NC]
+RewriteRule ^ - [L]
+
+# Ansonsten alles an index.php weiterreichen
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php?path=$1 [L,QSA]

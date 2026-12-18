@@ -1,0 +1,12 @@
+/* === Figure === */
+
+.va-figure {
+    margin: 0;
+    text-align: center;
+}
+
+.va-figure img {
+    display: block;
+    width: 180px;
+    margin: 0 auto;
+}

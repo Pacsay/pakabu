@@ -1,0 +1,56 @@
+/* === Default Layout === */
+
+/* Grundstruktur */
+:root {
+    --header-height: 60px;
+    --sidebar-width: 280px;
+}
+
+@media (min-width: 960px) {
+    :root {
+        --header-height: 80px;
+    }
+}
+
+@media (min-width: 1200px) {
+    :root {
+        --sidebar-width: 300px;
+    }
+}
+
+.va-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.va-content {
+    position: relative;
+    box-sizing: border-box;
+    flex: 1;
+    max-width: 960px;
+    padding: 10px 15px;
+}
+
+@media (min-width: 640px) {
+    .va-content {
+        padding: 15px 20px;
+    }
+}
+
+@media (min-width: 960px) {
+    .va-content {
+        padding: 20px 30px;
+    }
+
+    .va-main {
+        margin-left: var(--sidebar-width);
+    }
+}
+
+@media (min-width: 1200px) {
+    .va-content {
+        padding: 30px 40px;
+    }
+}

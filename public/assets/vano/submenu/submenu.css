@@ -1,0 +1,33 @@
+/* === Submenu === */
+
+.va-submenu {
+    top: var(--header-height) !important;
+    padding: 5px 0;
+    background-color: var(--bg);
+}
+
+.va-submenu::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(
+        to right,
+        var(--border),
+        transparent
+    );
+}
+
+.va-submenu-item {
+    display: inline-block;
+    min-width: 50px;
+    padding-left: 0;
+    color: var(--accent) !important;
+    white-space: nowrap;
+}
+
+.va-submenu-item > span > svg {
+    margin-top: -5px;
+}

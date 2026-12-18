@@ -1,0 +1,55 @@
+[kicker]Vano[/kicker]
+
+[h1]Installation & Updates[/h1]
+
+[lead]Neue Apps, Core-Sync und Prod-Versionen werden lokal über VanoDev gesteuert. Du brauchst dafür keine Update-URL mehr und musst keine Dateien manuell zusammensuchen.[/lead]
+
+[h2]Voraussetzung[/h2]
+
+[p]Der zentrale Core und die Entwicklungs-Apps liegen in einem gemeinsamen Workspace:[/p]
+
+[code]
+vano-core/
+vano-apps/
+vano-prod/
+[/code]
+
+[p]VanoDev ist nur in der lokalen Development-Umgebung erreichbar. Öffne dafür einfach:[/p]
+
+[code]
+/vanodev
+[/code]
+
+[h2]Neue App erstellen[/h2]
+
+[p]Öffne [b]/vanodev[/b] im zentralen [b]vano-core[/b], trage den App-Namen ein und wähle [b]App erstellen[/b]. Vano legt die neue Entwicklungsinstallation automatisch unter [b]vano-apps/<app>[/b] an.[/p]
+
+[p]Danach ergänzt Du dort Deine eigentlichen App-Dateien. Die Verbindung zum zentralen Core ist bereits vorbereitet.[/p]
+
+[h2]Core einer App aktualisieren[/h2]
+
+[p]Öffne [b]/vanodev[/b] innerhalb der Entwicklungs-App. Mit [b]Änderungen prüfen[/b] siehst du zuerst read-only, welche Core-Dateien aktualisiert oder entfernt würden. Dabei wird noch keine Datei verändert.[/p]
+
+[p]Mit [b]Core synchronisieren[/b] führst du diese Änderungen anschließend aus. App-eigene Dateien und die [b]config/installation.ini[/b] bleiben unangetastet.[/p]
+
+[h2]Prod-Version erstellen[/h2]
+
+[p]Wähle in VanoDev [b]Prod-Version erstellen[/b]. Das fertige Abbild landet unter [b]vano-prod/<projekt>[/b]. Dieses Verzeichnis ist anschließend die Grundlage für Deinen Upload auf den Produktivserver.[/p]
+
+[p]Vorhandene produktive [b]config/installation.ini[/b] und [b]apps/<app>/<app>.ini[/b] werden bei späteren Builds erhalten. Vano übernimmt keine Development-Werte oder Secrets. Nach dem Build zeigt VanoDev je geschützter Datei einen tabellarischen Dev-/Prod-Vergleich mit fehlenden Sections und Keys, abweichenden Werten und nur in Prod vorhandenen Einträgen. Erkennbare sensible Werte werden maskiert. Die produktive Konfiguration bleibt unverändert; notwendige Anpassungen erfolgen weiterhin manuell.[/p]
+
+[h2]Dateien vom Prod-Release ausschließen[/h2]
+
+[p]Vano besitzt bereits eine zentrale Release-Blacklist. Benötigt eine App zusätzliche Ausschlüsse, etwa für lokale Cache-Dateien, lege optional [b]apps/<app>/<app>-release-blacklist.ini[/b] an:[/p]
+
+[code]
+[blacklist]
+paths[] = "cache"
+paths[] = "apps/meineapp/cache"
+[/code]
+
+[p]Die Pfade sind relativ zum Installationsroot. Verzeichnisse schließen ihren gesamten Inhalt mit aus.[/p]
+
+[h2]Bestehende ältere App erstmals auf VanoDev umstellen[/h2]
+
+[p]Eine ältere App darf einmalig noch ihren bisherigen Update-Aufruf verwenden, um einen aktuellen Core mit CoreSync und VanoDev zu beziehen. Öffne danach [b]/vanodev[/b] und führe einmal [b]Core synchronisieren[/b] aus. Damit werden die alten Updater-/Runtime-Dateien entfernt. Ab dann verwendest Du nur noch VanoDev.[/p]

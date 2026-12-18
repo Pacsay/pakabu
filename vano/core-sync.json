@@ -1,0 +1,13 @@
+{
+  "paths": [
+    "vano",
+    "apps/vanophp",
+    "public/index.php",
+    "public/.htaccess",
+    "public/vano-test.php",
+    "public/assets/vano",
+    "public/assets/uikit/uikit.min.css",
+    "public/assets/uikit/uikit.min.js",
+    "public/assets/uikit/uikit-icons.min.js"
+  ]
+}

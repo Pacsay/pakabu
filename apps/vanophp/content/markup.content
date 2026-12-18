@@ -1,0 +1,121 @@
+[kicker]Vano[/kicker]
+
+[h1]Markup[/h1]
+
+[lead]Mit Vano-Markup erstellst du einfache Inhalts- und Dokumentationsseiten ohne HTML oder PHP. Du schreibst nur den Inhalt in einer .content-Datei.[/lead]
+
+[h2]Neue Dokumentationsseite anlegen[/h2]
+
+[p]Für eine neue Seite in der Vano-Dokumentation brauchst du nur zwei Dinge:[/p]
+
+[list=1]
+[*]Eine neue [b].content[/b]-Datei unter [b]apps/vanophp/content/[/b] anlegen, zum Beispiel [b]sicherheit.content[/b].
+[*]Die Seite in [b]apps/vanophp/navigation.items.php[/b] ergänzen.
+[/list]
+
+[p]Am Controller musst du nichts ändern.[/p]
+
+[p]Beispiel für den Navigationseintrag:[/p]
+
+[code]
+[
+    'label' => 'Sicherheit',
+    'href'  => '/docs/page/sicherheit',
+    'icon'  => 'lock',
+],
+[/code]
+
+[p]Danach kannst du den Inhalt direkt in [b]sicherheit.content[/b] schreiben.[/p]
+
+[h2]Grundelemente[/h2]
+
+[code]
+[kicker]Kurze Einordnung[/kicker]
+
+[h1]Seitenüberschrift[/h1]
+
+[lead]Kurze Einleitung der Seite.[/lead]
+
+[h2]Unterüberschrift[/h2]
+
+[p]Normaler Textabsatz.[/p]
+[/code]
+
+[h2]Text formatieren[/h2]
+
+[code]
+[p]Das ist [b]wichtig[/b], das ist [!]kursiv[/!] und das ist [i]sekundär hervorgehoben[/i].[br]Hier beginnt eine neue Zeile.[/p]
+
+[p][url=https://example.org]Link mit eigenem Text[/url][/p]
+
+[p][url]https://example.org[/url][/p]
+[/code]
+
+[p]Links dürfen auf interne Pfade sowie auf http- und https-Adressen zeigen.[/p]
+
+[h2]Listen[/h2]
+
+[p]Ungeordnete Liste:[/p]
+
+[code]
+[list]
+[*]Erster Punkt
+[*]Zweiter Punkt
+[*]Dritter Punkt
+[/list]
+[/code]
+
+[p]Nummerierte Liste:[/p]
+
+[code]
+[list=1]
+[*]Erster Schritt
+[*]Zweiter Schritt
+[*]Dritter Schritt
+[/list]
+[/code]
+
+[h2]Code und Befehle[/h2]
+
+[p]Codeblöcke erhalten automatisch einen Kopieren-Button. Ihr Inhalt wird nicht als Markup interpretiert.[/p]
+
+[p]So schreibst du einen Codeblock:[/p]
+
+[code]
+[[code]]uptime[[/code]]
+[/code]
+
+[h2]Markup sichtbar schreiben[/h2]
+
+[p]Wenn ein bekanntes Markup-Tag sichtbar im Text stehen soll, verdoppelst du die äußeren Klammern.[/p]
+
+[code]
+[[p]]Dieser Text zeigt die p-Tags sichtbar.[[/p]]
+[/code]
+
+[h2]Wichtige Regeln[/h2]
+
+[list]
+[*]Block-Tags wie h1, h2, h3, p oder code werden immer geschlossen und nicht ineinander verschachtelt.
+[*]b, !, i und url dürfen innerhalb von Text und Listeneinträgen verwendet werden. [b][[br]][/b] erzeugt einen Zeilenumbruch und benötigt kein End-Tag.
+[*]Listen bleiben unverschachtelt.
+[*][b][[*]][/b] benötigt kein End-Tag.
+[*]HTML und PHP werden nicht ausgeführt, sondern sicher als Text behandelt.
+[*]Unbekannte Tags bleiben sichtbar.
+[*]Fehlerhafte bekannte Syntax führt zu einer klaren Fehlermeldung.
+[/list]
+
+[h2]Verfügbare Tags[/h2]
+
+[code]
+Block:
+[kicker] [h1] [h2] [h3] [lead] [p] [code]
+
+Listen:
+[list] [list=1] [*]
+
+Inline:
+[b] [!] [i] [br] [url] [url=...]
+[/code]
+
+[p]Bilder und Tabellen sind aktuell noch nicht Teil der Markup-Sprache.[/p]
