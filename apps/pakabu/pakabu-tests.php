@@ -71,7 +71,17 @@ $tests[] = $post('Unbrauchbare Messwerte', $wrap([
     'solar'=>[], 'grid'=>[[3,0],[2,1]], 'ev'=>[[1,'0']], 'battery'=>[[1,0],[902,1]],
 ]), 200, ['success'=>true, 'updated'=>0, 'ignored'=>0, 'invalid'=>4], $localSyncKey);
 
+foreach (['symcon5', null] as $source) {
+    $body = json_encode([
+        'version'=>1, 'timestamp'=>time(), 'source'=>$source, 'widgets'=>(object) [],
+    ], JSON_THROW_ON_ERROR);
+    $tests[] = $post('Ungültige Quelle ' . ($source ?? 'null'), $body, 422, $error('invalid_payload'), $localSyncKey);
+}
+
 foreach ([
+    'heartbeat' => 'Symcon 9 meldet sich ohne Energiedaten',
+    'sources' => 'Beide Empfangszeiten und fünf Messreihen bleiben unabhängig',
+    'brokenconnections' => 'Beschädigter Verbindungsstatus bleibt erhalten',
     'partial' => 'Zwei Lieferanten ergänzen sich',
     'mixed' => 'Fünf bekannte und zwei fremde Reihen',
     'invalid' => 'Teilweise ungültige Übertragung',

@@ -24,7 +24,7 @@ final class syncprobe
             $ok = self::verify($case, $dir . '/energy.json');
             return Response::text($ok ? 'OK' : 'Abweichung: ' . $case, $ok ? 200 : 500);
         } finally {
-            foreach ([$dir . '/energy.json', $dir . '/energy.lock', $copy] as $file) {
+            foreach ([$dir . '/connections.json', $dir . '/energy.json', $dir . '/energy.lock', $copy] as $file) {
                 if (is_file($file)) {
                     unlink($file);
                 }
@@ -54,6 +54,46 @@ final class syncprobe
         /** Liest den tatsächlich geschriebenen Bestand. */
         $read = static fn(): array => json_decode(file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
 
+        $connections = dirname($file) . '/connections.json';
+        $message = (object) ['version'=>1, 'timestamp'=>$t, 'source'=>'symcon9', 'widgets'=>(object) []];
+        $start = time();
+        if ($case === 'heartbeat') {
+            $result = SymconSyncService::receive($message);
+            $state = json_decode(file_get_contents($connections), true, 16, JSON_THROW_ON_ERROR);
+            return $result === ['updated'=>0, 'ignored'=>0, 'invalid'=>0]
+                && !file_exists($file) && array_keys($state) === ['symcon9']
+                && $state['symcon9']['received'] >= $start && $state['symcon9']['received'] <= time();
+        }
+        if ($case === 'sources') {
+            $delivery = clone $message;
+            $delivery->source = 'symcon4';
+            $delivery->widgets = (object) ['energy'=>(object) ($first + $second)];
+            if (SymconSyncService::receive($delivery)['updated'] !== 5) {
+                return false;
+            }
+            $before = file_get_contents($file);
+            $state = json_decode(file_get_contents($connections), true, 16, JSON_THROW_ON_ERROR);
+            if (array_keys($state) !== ['symcon4'] || $state['symcon4']['received'] < $start) {
+                return false;
+            }
+            $state['symcon4']['received'] = $t;
+            file_put_contents($connections, json_encode($state, JSON_THROW_ON_ERROR));
+            SymconSyncService::receive($message);
+            $after = json_decode(file_get_contents($connections), true, 16, JSON_THROW_ON_ERROR);
+            return $before === file_get_contents($file) && $after['symcon4'] === $state['symcon4']
+                && $after['symcon9']['received'] >= $start;
+        }
+        if ($case === 'brokenconnections') {
+            SymconSyncService::receive($message);
+            $broken = '{"symcon4":{"received":false}}';
+            file_put_contents($connections, $broken);
+            try {
+                SymconSyncService::receive($message);
+            } catch (RuntimeException) {
+                return file_get_contents($connections) === $broken;
+            }
+            return false;
+        }
         if ($case === 'mixed') {
             $result = $send($first + $second + ['foo'=>[], 'bar'=>[]]);
             return $result === ['updated'=>5, 'ignored'=>2, 'invalid'=>0]
@@ -66,7 +106,7 @@ final class syncprobe
             }
             return $send(['grid'=>$points])['updated'] === 1 && $read()['grid']['data'] === $points;
         }
-        if ($send($first) !== ['updated'=>3, 'ignored'=>0, 'invalid'=>0]) {
+        if ($send($first) !== ['updated'=>3, 'ignored'=>0, 'invalid'=>0] || file_exists($connections)) {
             return false;
         }
         $before = $read();

@@ -2,6 +2,7 @@
 
 final class SymconSyncService
 {
+    private const SOURCES = ['symcon4', 'symcon9'];
     private const SERIES = ['solar', 'consumption', 'grid', 'battery', 'ev'];
     private const DIRECTORY = __DIR__ . '/states';
 
@@ -14,6 +15,12 @@ final class SymconSyncService
         if (($payload->version ?? null) !== 1 || !is_int($timestamp)
             || $timestamp <= 0 || $timestamp > $now + 60
             || !($widgets instanceof stdClass)) {
+            throw new InvalidArgumentException();
+        }
+
+        // Bestehende v1-Anfragen ohne Quelle aktualisieren nur Messwerte.
+        $source = $payload->source ?? null;
+        if (property_exists($payload, 'source') && !in_array($source, self::SOURCES, true)) {
             throw new InvalidArgumentException();
         }
 
@@ -38,8 +45,8 @@ final class SymconSyncService
             }
         }
 
-        if ($updates !== []) {
-            $counts['updated'] = self::merge($updates, $timestamp, $now);
+        if ($updates !== [] || $source !== null) {
+            $counts['updated'] = self::persist($updates, $timestamp, $source);
             $counts['ignored'] += count($updates) - $counts['updated'];
         }
         return $counts;
@@ -67,7 +74,7 @@ final class SymconSyncService
     }
 
     /** Sperrt den gesamten Lese-/Änderungszyklus für beide Symcon-Installationen. */
-    private static function merge(array $updates, int $timestamp, int $received): int
+    private static function persist(array $updates, int $timestamp, ?string $source): int
     {
         $dir = self::DIRECTORY;
         if (!is_dir($dir) && !@mkdir($dir, 0750) && !is_dir($dir)) {
@@ -81,31 +88,45 @@ final class SymconSyncService
             if (!@flock($lock, LOCK_EX)) {
                 throw new RuntimeException();
             }
-            $file = $dir . '/energy.json';
-            $state = self::readState($file);
-            $updated = 0;
-            foreach ($updates as $name => $data) {
-                $old = $state[$name] ?? null;
-                if ($old !== null) {
-                    $last = $old->data[array_key_last($old->data)][0];
-                    if ($timestamp <= $old->timestamp || $data[array_key_last($data)][0] < $last) {
-                        continue;
-                    }
-                }
-                $state[$name] = [
-                    'timestamp' => $timestamp,
-                    'received' => $received,
-                    'data' => $data,
-                ];
-                $updated++;
-            }
-            if ($updated > 0) {
-                self::save($file, $state);
+            $file = $dir . '/connections.json';
+            $connections = $source === null ? [] : self::readConnections($file);
+            $received = time();
+            $updated = $updates === [] ? 0 : self::merge($updates, $timestamp, $received);
+            if ($source !== null) {
+                $connections[$source] = ['received' => $received];
+                self::save($file, $connections);
             }
             return $updated;
         } finally {
             fclose($lock);
         }
+    }
+
+    /** Ergänzt nur aktuelle Messreihen unabhängig von der Quelle. */
+    private static function merge(array $updates, int $timestamp, int $received): int
+    {
+        $file = self::DIRECTORY . '/energy.json';
+        $state = self::readEnergy($file);
+        $updated = 0;
+        foreach ($updates as $name => $data) {
+            $old = $state[$name] ?? null;
+            if ($old !== null) {
+                $last = $old->data[array_key_last($old->data)][0];
+                if ($timestamp <= $old->timestamp || $data[array_key_last($data)][0] < $last) {
+                    continue;
+                }
+            }
+            $state[$name] = [
+                'timestamp' => $timestamp,
+                'received' => $received,
+                'data' => $data,
+            ];
+            $updated++;
+        }
+        if ($updated > 0) {
+            self::save($file, $state);
+        }
+        return $updated;
     }
 
     /** Verhindert, dass eine beschädigte Datei als leerer Erstbestand überschrieben wird. */
@@ -122,6 +143,26 @@ final class SymconSyncService
         if (!($state instanceof stdClass)) {
             throw new RuntimeException();
         }
+        return (array) $state;
+    }
+
+    /** Prüft die gespeicherten Empfangszeiten vor dem Ergänzen einer Quelle. */
+    private static function readConnections(string $file): array
+    {
+        $state = self::readState($file);
+        foreach ($state as $name => $entry) {
+            if (!in_array($name, self::SOURCES, true)
+                || !is_int($entry->received ?? null) || $entry->received <= 0) {
+                throw new RuntimeException();
+            }
+        }
+        return $state;
+    }
+
+    /** Prüft alle bereits gespeicherten Messreihen. */
+    private static function readEnergy(string $file): array
+    {
+        $state = self::readState($file);
         foreach ($state as $name => $entry) {
             if (!in_array($name, self::SERIES, true)
                 || !is_int($entry->timestamp ?? null) || !is_int($entry->received ?? null)
@@ -129,14 +170,14 @@ final class SymconSyncService
                 throw new RuntimeException();
             }
         }
-        return (array) $state;
+        return $state;
     }
 
     /** Ersetzt die Datei erst nach vollständigem Schreiben im selben Verzeichnis. */
     private static function save(string $file, array $state): void
     {
         $json = json_encode($state, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
-        $temp = @tempnam(self::DIRECTORY, 'energy-');
+        $temp = @tempnam(self::DIRECTORY, 'sync-');
         if ($temp === false) {
             throw new RuntimeException();
         }
