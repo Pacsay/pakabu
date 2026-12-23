@@ -8,6 +8,7 @@ return [
             [
                 'label' => 'Tests',
                 'href'  => '/vano-test.php',
+                'target' => '_blank',
                 'icon'  => 'check',
                 'root'  => true,
             ],

@@ -79,6 +79,9 @@ foreach (['symcon5', null] as $source) {
 }
 
 foreach ([
+    'emptyread' => 'HEMS ohne Dateien liefert leere Objekte',
+    'partialread' => 'HEMS liest Teilbestand und beide Empfangszeiten unverändert',
+    'brokenread' => 'HEMS erkennt eine beschädigte Energiedatei',
     'heartbeat' => 'Symcon 9 meldet sich ohne Energiedaten',
     'sources' => 'Beide Empfangszeiten und fünf Messreihen bleiben unabhängig',
     'brokenconnections' => 'Beschädigter Verbindungsstatus bleibt erhalten',
@@ -96,4 +99,56 @@ foreach ([
         'body' => 'OK',
     ];
 }
+// Der TestRunner sendet diese Requests ohne die Anmeldung des Browsers.
+$tests[] = [
+    'name' => 'Startseite bleibt öffentlich',
+    'path' => '/',
+    'not_contains' => ['name="password"', 'href="/hems"'],
+];
+foreach (['username', 'current-password'] as $field) {
+    $tests[] = [
+        'name' => 'Login unterstützt Autofill für ' . $field,
+        'path' => '/login',
+        'contains' => 'autocomplete="' . $field . '"',
+        'response_headers' => ['Cache-Control' => 'no-store'],
+    ];
+}
+$tests[] = [
+    'name' => 'Login ohne Formular-Token abweisen',
+    'path' => '/login',
+    'method' => 'POST',
+    'headers' => ['Content-Type' => 'application/x-www-form-urlencoded'],
+    'request_body' => 'username=test&password=test',
+    'status' => 403,
+];
+foreach (['/hems', '/logout'] as $page) {
+    $tests[] = [
+        'name' => 'Ohne Anmeldung zum Login – ' . $page,
+        'path' => $page,
+        'status' => 303,
+        'response_headers' => ['Location' => '/login'],
+    ];
+}
+foreach (['/hems/data', '/pakabu/hems/data'] as $endpoint) {
+    $tests[] = [
+        'name' => 'HEMS-Daten ohne Anmeldung sperren – ' . $endpoint,
+        'path' => $endpoint,
+        'status' => 401,
+        'response_headers' => ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store'],
+        'body' => json_encode($error('unauthorized'), JSON_THROW_ON_ERROR),
+    ];
+}
+$tests[] = [
+    'name' => 'Symcon-Schlüssel ersetzt keine Familienanmeldung',
+    'path' => '/hems/data',
+    'headers' => ['X-API-Key' => $localSyncKey],
+    'status' => 401,
+    'body' => json_encode($error('unauthorized'), JSON_THROW_ON_ERROR),
+];
+$tests[] = [
+    'name' => 'HEMS-Daten nehmen keine POST-Anfragen an',
+    'path' => '/hems/data',
+    'method' => 'POST',
+    'status' => 405,
+];
 return $tests;

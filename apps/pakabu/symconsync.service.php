@@ -52,6 +52,48 @@ final class SymconSyncService
         return $counts;
     }
 
+    /** Liest den letzten gemeinsamen Stand ohne Schreibzugriff oder Neuberechnung. */
+    public static function hemsSnapshot(): array
+    {
+        $path = self::DIRECTORY . '/energy.lock';
+        $lock = is_file($path) ? @fopen($path, 'r') : null;
+        if ($lock === false) {
+            throw new RuntimeException();
+        }
+
+        try {
+            if ($lock !== null && !@flock($lock, LOCK_SH)) {
+                throw new RuntimeException();
+            }
+            $energy = self::readEnergy(self::DIRECTORY . '/energy.json');
+            $connections = self::readConnections(self::DIRECTORY . '/connections.json');
+
+            // Nur die für die Anzeige vorgesehenen Felder nach außen geben.
+            $series = [];
+            foreach ($energy as $name => $entry) {
+                $series[$name] = [
+                    'timestamp' => $entry->timestamp,
+                    'received' => $entry->received,
+                    'data' => $entry->data,
+                ];
+            }
+            $sources = [];
+            foreach ($connections as $name => $entry) {
+                $sources[$name] = ['received' => $entry->received];
+            }
+
+            return [
+                'timestamp' => time(),
+                'connections' => (object) $sources,
+                'widgets' => ['energy' => (object) $series],
+            ];
+        } finally {
+            if ($lock !== null) {
+                fclose($lock);
+            }
+        }
+    }
+
     /** Akzeptiert aufsteigende Zeit-Wert-Paare, auch bei fehlenden Minuten. */
     private static function validSeries(mixed $data, int $timestamp): bool
     {

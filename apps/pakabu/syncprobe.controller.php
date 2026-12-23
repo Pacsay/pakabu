@@ -57,6 +57,39 @@ final class syncprobe
         $connections = dirname($file) . '/connections.json';
         $message = (object) ['version'=>1, 'timestamp'=>$t, 'source'=>'symcon9', 'widgets'=>(object) []];
         $start = time();
+        if ($case === 'emptyread') {
+            $snapshot = SymconSyncService::hemsSnapshot();
+            return $snapshot['timestamp'] >= $start && $snapshot['timestamp'] <= time()
+                && json_encode($snapshot['connections'], JSON_THROW_ON_ERROR) === '{}'
+                && json_encode($snapshot['widgets']['energy'], JSON_THROW_ON_ERROR) === '{}'
+                && !file_exists(dirname($file));
+        }
+        if ($case === 'partialread') {
+            $delivery = clone $message;
+            $delivery->source = 'symcon4';
+            $delivery->widgets = (object) ['energy'=>(object) $first];
+            SymconSyncService::receive($delivery);
+            SymconSyncService::receive($message);
+            $energy = file_get_contents($file);
+            $sources = file_get_contents($connections);
+            $json = json_encode(SymconSyncService::hemsSnapshot(), JSON_THROW_ON_ERROR);
+            $snapshot = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+            return count($snapshot['widgets']['energy']) === 3
+                && count($snapshot['connections']) === 2
+                && $snapshot['widgets']['energy'] === json_decode($energy, true, 16, JSON_THROW_ON_ERROR)
+                && $snapshot['connections'] === json_decode($sources, true, 16, JSON_THROW_ON_ERROR)
+                && file_get_contents($file) === $energy && file_get_contents($connections) === $sources;
+        }
+        if ($case === 'brokenread') {
+            $send($first);
+            file_put_contents($file, '{');
+            try {
+                SymconSyncService::hemsSnapshot();
+            } catch (JsonException | RuntimeException) {
+                return file_get_contents($file) === '{';
+            }
+            return false;
+        }
         if ($case === 'heartbeat') {
             $result = SymconSyncService::receive($message);
             $state = json_decode(file_get_contents($connections), true, 16, JSON_THROW_ON_ERROR);

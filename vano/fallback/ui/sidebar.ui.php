@@ -26,10 +26,11 @@ $renderMenu = function (array $items, int $level = 1) use (&$renderMenu): void {
         }
 
         $href = (string)($item['href'] ?? '#');
-        $isExternal = preg_match('~^https?://~i', $href) === 1;
+        $newTab = ($item['target'] ?? '') === '_blank'
+            || preg_match('~^https?://~i', $href) === 1;
         ?>
         <li<?= $classes ? ' class="' . implode(' ', $classes) . '"' : '' ?>>
-            <a href="<?= Html::escape($href) ?>"<?= $isExternal ? ' target="_blank" rel="noopener noreferrer"' : '' ?>>
+            <a href="<?= Html::escape($href) ?>"<?= $newTab ? ' target="_blank" rel="noopener noreferrer"' : '' ?>>
 
                 <?php if (isset($item['icon'])): ?>
                     <span uk-icon="<?= Html::escape(

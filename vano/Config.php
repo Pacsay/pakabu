@@ -87,6 +87,10 @@ class Config
             self::$data = $data;
         }
 
+        // Alle Apps einer Installation teilen dasselbe Session-Cookie und denselben Speicher.
+        // Auch bei einem APCu-Treffer gilt ausschließlich die aktuelle Installationsfrist.
+        self::$data['session']['lifetime'] = $installation['session']['lifetime'] ?? 0;
+
         self::assignViewValues();
     }
 
