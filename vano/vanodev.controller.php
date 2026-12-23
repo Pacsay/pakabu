@@ -264,6 +264,17 @@ final class vanodev
             );
 
             self::writeFile(
+                $targetRoot . '/.gitignore',
+                ".DS_Store\n"
+                . "__MACOSX/\n\n"
+                . "/apps/*/states/\n"
+                . "/apps/*/logs/\n\n"
+                . "*.log\n"
+                . "*.tmp\n"
+                . "*.zip\n"
+            );
+
+            self::writeFile(
                 $targetRoot . '/apps/' . $app . '/' . $app . '.ini',
                 self::appConfig(
                     $displayName,
@@ -565,6 +576,7 @@ final class vanodev
             . "; Framework- und Installationseinstellungen gehören nicht hierher.\n\n"
             . "[app]\n"
             . 'name = "' . self::iniValue($displayName) . '"' . "\n"
+            . 'version = "0.0"' . "\n"
             . "\n[assets]\n"
             . 'path = "assets/' . self::iniValue($app) . '"' . "\n";
     }

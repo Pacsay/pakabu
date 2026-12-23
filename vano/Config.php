@@ -180,6 +180,11 @@ class Config
             unset($defaultAppIni['app']['fallbackToCore']);
         }
 
+        // Bei eigenem App-Assetpfad kein Core-Logo in den App-Pfad vererben.
+        if (isset($defaultAppIni['assets']['path'])) {
+            unset($base['assets']['logo']);
+        }
+
         $data = array_replace_recursive(
             $base,
             $installation,
