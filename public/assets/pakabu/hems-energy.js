@@ -55,7 +55,26 @@
             labels: { datetimeUTC: false, format: 'HH:mm' }, tooltip: { enabled: false }
         },
         yaxis: { labels: { formatter: formatWatts } },
-        tooltip: { shared: true, intersect: false, x: { format: 'HH:mm' } }
+        tooltip: { shared: true, intersect: false, x: { format: 'HH:mm' } },
+        responsive: [
+        {
+            breakpoint: 960,
+            options: {
+                yaxis: { labels: { show: false } }
+            }
+        },
+        {
+            breakpoint: 640,
+            options: {
+                yaxis: { labels: { show: false } },
+                dataLabels: {
+                    formatter: (value, { dataPointIndex }) =>
+                        (pointCount - 1 - dataPointIndex) % 2 === 0
+                            ? value : ''
+                }
+            }
+        }
+    ],
     };
 
     /** Die Zeitachse von ApexCharts erwartet Millisekunden. Symcon liefert Sekunden. */
@@ -84,7 +103,12 @@
         const series = [];
         for (const [key, name, type] of lines) {
             if (!Array.isArray(energy[key]?.data)) return;
-            series.push({ name, type, data: energy[key].data.slice(-pointCount).map(chartPoint) });
+            const data = energy[key].data.slice(-pointCount).map(chartPoint);
+
+            // Wallbox nur anzeigen, solange sie im sichtbaren Zeitraum Leistung aufweist.
+            if (key === 'ev' && data.every(([, watts]) => watts === 0)) continue;
+
+            series.push({ name, type, data });
         }
         if (chart) {
             chart.updateSeries(series);
