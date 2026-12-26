@@ -24,7 +24,7 @@ final class syncprobe
             $ok = self::verify($case, $dir . '/energy.json');
             return Response::text($ok ? 'OK' : 'Abweichung: ' . $case, $ok ? 200 : 500);
         } finally {
-            foreach ([$dir . '/connections.json', $dir . '/energy.json', $dir . '/energy.lock', $copy] as $file) {
+            foreach ([$dir . '/battery.json', $dir . '/connections.json', $dir . '/energy.json', $dir . '/energy.lock', $copy] as $file) {
                 if (is_file($file)) {
                     unlink($file);
                 }
@@ -39,7 +39,7 @@ final class syncprobe
     /** Vergleicht die Rückmeldung und den gespeicherten Zustand je Szenario. */
     private static function verify(string $case, string $file): bool
     {
-        $t = time() - 120;
+        $t = intdiv(time(), 60) * 60 - 180;
         $first = ['solar'=>[[$t,-2100.5]], 'consumption'=>[[$t,1500]], 'grid'=>[[$t,600.5]]];
         $second = ['battery'=>[[$t,0]], 'ev'=>[[$t,0]]];
 
@@ -57,6 +57,42 @@ final class syncprobe
         $connections = dirname($file) . '/connections.json';
         $message = (object) ['version'=>1, 'timestamp'=>$t, 'source'=>'symcon9', 'widgets'=>(object) []];
         $start = time();
+        if ($case === 'batteryplan') {
+            $message->source = 'symcon4';
+            $message->widgets->battery = (object) [
+                'soc' => 74, 'watts' => 1743, 'targetSoc' => 81, 'remainingMinutes' => 65,
+            ];
+            $sent = SymconSyncService::receive($message);
+            $plan = SymconSyncService::hemsSnapshot()['widgets']['battery'];
+            $message->timestamp++;
+            $message->widgets->battery->targetSoc = 101;
+            $invalid = SymconSyncService::receive($message);
+            $message->widgets->battery->targetSoc = null;
+            $message->widgets->battery->remainingMinutes = -1;
+            $invalidMinutes = SymconSyncService::receive($message);
+            $message->widgets->battery->remainingMinutes = 0;
+            $night = SymconSyncService::receive($message);
+            $nightPlan = SymconSyncService::hemsSnapshot()['widgets']['battery'];
+            return $sent['updated'] === 1 && $plan->targetSoc === 81 && $plan->remainingMinutes === 65
+                && $invalid['invalid'] === 1 && $invalidMinutes['invalid'] === 1 && $night['updated'] === 1
+                && $nightPlan->targetSoc === null && $nightPlan->remainingMinutes === 0;
+        }
+        if ($case === 'battery') {
+            $message->source = 'symcon4';
+            $message->widgets->energy = (object) ($first + $second);
+            $message->widgets->battery = (object) ['soc' => 80.5, 'watts' => -1800];
+            $sent = SymconSyncService::receive($message);
+            $message->timestamp++;
+            $message->widgets->battery->soc = 101;
+            $invalid = SymconSyncService::receive($message);
+            unset($message->widgets->energy);
+            $message->timestamp = $t - 1;
+            $message->widgets->battery->soc = 0;
+            $old = SymconSyncService::receive($message);
+            $battery = SymconSyncService::hemsSnapshot()['widgets']['battery'];
+            return $sent['updated'] === 6 && $invalid['invalid'] === 1 && $invalid['updated'] === 5
+                && $old['ignored'] === 1 && $battery->soc === 80.5 && $battery->watts === -1800;
+        }
         if ($case === 'emptyread') {
             $snapshot = SymconSyncService::hemsSnapshot();
             return $snapshot['timestamp'] >= $start && $snapshot['timestamp'] <= time()
@@ -67,21 +103,23 @@ final class syncprobe
         if ($case === 'partialread') {
             $delivery = clone $message;
             $delivery->source = 'symcon4';
-            $delivery->widgets = (object) ['energy'=>(object) $first];
+            $delivery->widgets = (object) ['energy'=>(object) ($first + $second)];
             SymconSyncService::receive($delivery);
             SymconSyncService::receive($message);
+            $old = $read();
+            unset($old['ev']);
+            file_put_contents($file, json_encode($old, JSON_THROW_ON_ERROR));
             $energy = file_get_contents($file);
             $sources = file_get_contents($connections);
             $json = json_encode(SymconSyncService::hemsSnapshot(), JSON_THROW_ON_ERROR);
             $snapshot = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
-            return count($snapshot['widgets']['energy']) === 3
+            return $snapshot['widgets']['energy'] === []
                 && count($snapshot['connections']) === 2
-                && $snapshot['widgets']['energy'] === json_decode($energy, true, 16, JSON_THROW_ON_ERROR)
                 && $snapshot['connections'] === json_decode($sources, true, 16, JSON_THROW_ON_ERROR)
                 && file_get_contents($file) === $energy && file_get_contents($connections) === $sources;
         }
         if ($case === 'brokenread') {
-            $send($first);
+            $send($first + $second);
             file_put_contents($file, '{');
             try {
                 SymconSyncService::hemsSnapshot();
@@ -137,37 +175,45 @@ final class syncprobe
             for ($i = 15; $i >= 0; $i--) {
                 $points[] = [$t - 60 * $i, $i];
             }
-            return $send(['grid'=>$points])['updated'] === 1 && $read()['grid']['data'] === $points;
+            $send(['grid'=>$points] + $first + $second);
+            $view = (array) SymconSyncService::hemsSnapshot()['widgets']['energy'];
+            return $view['grid']['data'] === $points && $view['window']['start'] === $t - 900
+                && $view['ev']['data'][14] === [$t-60, null] && $view['ev']['data'][15] === [$t,0];
         }
-        if ($send($first) !== ['updated'=>3, 'ignored'=>0, 'invalid'=>0] || file_exists($connections)) {
+        $all = $first + $second;
+        if ($send($all) !== ['updated'=>5, 'ignored'=>0, 'invalid'=>0] || file_exists($connections)) {
             return false;
         }
         $before = $read();
         if ($case === 'partial') {
-            $result = $send($second, 15);
-            $after = $read();
-            return $result['updated'] === 2 && count($after) === 5
-                && array_intersect_key($after, $first) === $before
-                && $after['battery']['timestamp'] === $t + 15
-                && $after['ev']['data'] === $second['ev'];
+            return $send($first, 15)['ignored'] === 3 && $send($second, 16)['ignored'] === 2
+                && $read() === $before;
         }
         if ($case === 'invalid') {
-            $result = $send(['solar'=>[[$t,-5.5]], 'grid'=>[], 'other'=>[]], 1);
-            $after = $read();
-            return $result === ['updated'=>1, 'ignored'=>1, 'invalid'=>1]
-                && $after['solar']['data'] === [[$t,-5.5]]
-                && $after['grid'] === $before['grid'] && count($after) === 3;
+            $result = $send(['solar'=>[[$t,-5.5]], 'grid'=>[], 'other'=>[]] + $all, 1);
+            return $result === ['updated'=>0, 'ignored'=>5, 'invalid'=>1] && $read() === $before;
         }
         if ($case === 'stale') {
-            return $send($first)['ignored'] === 3
-                && $send(['grid'=>[[$t-60,1]]], -1)['ignored'] === 1
-                && $send(['grid'=>[[$t-60,2]]], 1)['ignored'] === 1
-                && $read() === $before;
+            $past = array_fill_keys(array_keys($all), [[$t-60,1]]);
+            return $send($all)['ignored'] === 5 && $send($past, 1)['ignored'] === 5 && $read() === $before;
+        }
+        if ($case === 'offset') {
+            $next = array_fill_keys(array_keys($all), [[$t+60,42]]);
+            return $send($first + $next, 63)['ignored'] === 5 && $read() === $before
+                && $send($next, 65)['updated'] === 5 && $read()['solar']['data'] === $next['solar'];
+        }
+        if ($case === 'minute') {
+            $result = $send(['grid'=>[[$t+1, 8]]] + $all, 14);
+            return $result['invalid'] === 1 && $read() === $before;
+        }
+        if ($case === 'correct') {
+            return $send(['grid'=>[[$t, 0]]] + $all, 17)['updated'] === 5
+                && $read()['grid']['data'] === [[$t,0]];
         }
         if ($case === 'damaged') {
             file_put_contents($file, '{');
             try {
-                $send($second, 15);
+                $send($all, 15);
             } catch (JsonException | RuntimeException) {
                 return file_get_contents($file) === '{';
             }

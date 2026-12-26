@@ -80,15 +80,20 @@ foreach (['symcon5', null] as $source) {
 
 foreach ([
     'emptyread' => 'HEMS ohne Dateien liefert leere Objekte',
-    'partialread' => 'HEMS liest Teilbestand und beide Empfangszeiten unverändert',
+    'partialread' => 'Unvollständiger Altbestand bleibt unangetastet',
     'brokenread' => 'HEMS erkennt eine beschädigte Energiedatei',
     'heartbeat' => 'Symcon 9 meldet sich ohne Energiedaten',
     'sources' => 'Beide Empfangszeiten und fünf Messreihen bleiben unabhängig',
     'brokenconnections' => 'Beschädigter Verbindungsstatus bleibt erhalten',
-    'partial' => 'Zwei Lieferanten ergänzen sich',
+    'partial' => 'Teillieferungen überschreiben kein vollständiges Widget',
     'mixed' => 'Fünf bekannte und zwei fremde Reihen',
     'invalid' => 'Teilweise ungültige Übertragung',
     'stale' => 'Wiederholung und verspätete Daten',
+    'offset' => 'Versetzte Endzeiten halten den bisherigen Stand',
+    'minute' => 'Keine Messzeit zwischen Minuten',
+    'correct' => 'Korrektur derselben Minute bei neuerer Lieferung',
+    'batteryplan' => 'Ladeplanung der Hausbatterie einschließlich Nacht und ungültiger Werte',
+    'battery' => 'Hausbatterie unabhängig vom Verlauf prüfen und vor verspäteten Werten schützen',
     'window' => '16 Punkte über 15 Minuten',
     'damaged' => 'Beschädigter Bestand bleibt erhalten',
 ] as $case => $label) {

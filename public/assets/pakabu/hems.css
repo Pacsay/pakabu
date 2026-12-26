@@ -1,0 +1,202 @@
+/* Nur das HEMS-Layout registriert dieses Stylesheet. */
+html {
+    --hems-green: #2B908F;
+    --hems-red: #D7263D;
+    --hems-gray: #888F96;
+    --hems-orange: #FF9800;
+    --hems-blue: #008FFB;
+    --bg: #f2f5f6;
+    --text-heading: #20333b;
+    --text-muted: #61757e;
+    --surface: #fff;
+    --border: #dce5e7;
+    --accent: #167c79;
+    font-family: Poppins, sans-serif;
+    overflow-y: auto;
+}
+body { min-height: 100dvh; }
+body > .va-sidebar { display: none; }
+.hems-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 3px 12px 3px 20px;
+}
+.hems-brand, .hems-header h1, .hems-widget h2 {
+    color: var(--text-heading);
+    font-weight: 600;
+    letter-spacing: -.025em;
+    font-size: 1.05rem;
+    margin: 0;
+}
+.hems-brand { gap: 9px; font-size: 1.17rem; }
+.hems-brand svg { color: var(--accent); }
+.hems-header h1 {
+    border-left: 1px solid var(--border);
+    margin-left: 15px;
+    padding-left: 15px;
+    font-size: .9rem;
+    letter-spacing: .08em;
+    color: var(--text-muted);
+}
+.hems-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    color: var(--text-heading);
+}
+.hems-brand:hover, .hems-action:hover { color: var(--accent); text-decoration: none; }
+.hems-main {
+    padding: 15px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+.hems-main > [uk-grid] { flex: 1; }
+.hems-main .hems-widget {
+    display: flex;
+    flex-direction: column;
+    padding: clamp(14px, 1.3vw, 22px);
+    min-height: 185px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-sizing: border-box;
+}
+.hems-caption, .hems-plot { color: var(--text-muted); font-size: var(--text-small); }
+.hems-preview, .hems-plot { flex: 1; }
+.hems-preview svg { height: clamp(65px, 11dvh, 118px); color: #77959c; }
+.hems-main .hems-energy { min-height: max(320px, 52dvh); }
+.hems-plot { position: relative; min-height: 235px; }
+#energy-chart { position: absolute; inset: 0; }
+#energy-info { font-size: .78rem; margin-top: 3px; }
+#energy-info:empty { display: none; }
+#energy-info[data-warning] { color: #99540e; }
+
+.hems-status {
+    background: transparent;
+    border: 0;
+    padding: 0 4px;
+    cursor: pointer;
+    gap: 12px;
+    min-height: 44px;
+    margin-right: 6px;
+    font: inherit;
+    font-size: .8rem;
+    color: var(--text-muted);
+}
+.hems-status span { white-space: nowrap; }
+.hems-status span::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: #98a5ac;
+}
+.hems-status [data-state="current"]::before { background: #238567; }
+.hems-status [data-state="late"]::before { background: #cf7917; }
+@media (max-width: 459px) {
+    .hems-header { padding-inline: 8px; }
+    .hems-brand { font-size: 1rem; gap: 4px; }
+    .hems-header h1 { margin-left: 6px; padding-left: 6px; font-size: .75rem; }
+    .hems-status { gap: 7px; margin: 0; }
+}
+@media (max-width: 359px) {
+    .hems-brand svg { display: none; }
+}
+
+/* Die Legenden-SVGs an ihren Markern ausrichten, auch mit UIkit. */
+#energy-chart .apexcharts-legend-marker svg {
+    width: 100%;
+    height: 100%;
+}
+
+/* Die Zellen nutzen die freie Höhe der UIkit-Karte, auch neben dem Diagramm. */
+.hems-battery { gap: 12px; container-type: inline-size; --charge: var(--hems-gray); }
+.hems-battery h2 { font-size: clamp(.86rem, 11cqw, 1.05rem); }
+.battery-soc {
+    color: var(--charge);
+    text-align: center;
+    font-size: clamp(1.35rem, 19cqw, 2rem);
+    font-weight: 600;
+    line-height: 1.15;
+}
+.battery-case {
+    position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-rows: repeat(20, 1fr);
+    gap: 3px;
+    box-sizing: border-box;
+    width: min(74%, 146px);
+    min-height: 184px;
+    margin: 10px auto 0;
+    padding: 8px;
+    border: 3px solid var(--hems-gray);
+    border-radius: 13px;
+}
+.battery-case::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 32%;
+    width: 36%;
+    height: 11px;
+    background: var(--hems-gray);
+    border-radius: 5px 5px 0 0;
+}
+.battery-case span { background: var(--hems-gray); opacity: .28; border-radius: 2px; }
+.battery-case .filled { background: var(--charge); opacity: 1; }
+.hems-battery[data-level="red"] { --charge: var(--hems-red); }
+.hems-battery[data-level="orange"] { --charge: var(--hems-orange); }
+.hems-battery[data-level="blue"] { --charge: var(--hems-blue); }
+.hems-battery[data-level="green"] { --charge: var(--hems-green); }
+/* Das Dreieck bildet die exakte Prozentposition zwischen oberster und unterster Zelle ab. */
+.battery-case[data-target]::after {
+    content: "";
+    position: absolute;
+    bottom: calc(8px + (100% - 16px) * var(--target));
+    right: -22px;
+    width: 14px;
+    height: 18px;
+    transform: translateY(50%);
+    background: var(--hems-gray);
+    clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.battery-power {
+    background: var(--hems-gray);
+    color: #fff;
+    border-radius: 6px;
+    padding: .55em 0;
+    gap: .12em;
+    font-size: clamp(.85rem, 12cqw, 1.25rem);
+    font-variant-numeric: tabular-nums;
+}
+.battery-power > div:first-child { gap: .55em; }
+.battery-remaining { font-size: .72em; font-weight: 400; }
+.battery-power strong { font-weight: 600; }
+.battery-power[data-flow="charge"] { background: var(--hems-green); }
+.battery-power[data-flow="discharge"] { background: var(--hems-red); }
+.battery-power .battery-direction { width: .9em; height: .75em; background: currentColor; }
+.battery-power[data-flow="charge"] .battery-direction { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.battery-power[data-flow="discharge"] .battery-direction { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.battery-power[data-flow="idle"] .battery-direction { height: .18em; }
+.battery-power:not([data-flow]) .battery-direction, .battery-power[data-flow="unknown"] .battery-direction { display: none; }
+
+
+
+/* Temporär kompakte Platzhalter, bis die unteren Widgets umgesetzt werden.
+   Die reguläre Mindesthöhe von 185px bleibt bestehen. */
+.hems-main > .hems-secondary {
+    flex: 0 0 auto;
+}
+.hems-main .hems-secondary .hems-widget {
+    min-height: 95px;
+    padding: 8px 14px;
+}
+.hems-secondary .hems-preview svg {
+    height: 30px;
+}

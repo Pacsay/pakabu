@@ -6,7 +6,7 @@ final class SymconSyncService
     private const SERIES = ['solar', 'consumption', 'grid', 'battery', 'ev'];
     private const DIRECTORY = __DIR__ . '/states';
 
-    /** Prüft die gemeinsame Hülle und verarbeitet jede bekannte Messreihe separat. */
+    /** Prüft die gemeinsame Hülle und übernimmt das Energie-Widget nur als Einheit. */
     public static function receive(mixed $payload): array
     {
         $now = time();
@@ -26,7 +26,22 @@ final class SymconSyncService
 
         $counts = ['updated' => 0, 'ignored' => 0, 'invalid' => 0];
         $updates = [];
+        $battery = null;
         foreach ($widgets as $widget => $series) {
+            if ($widget === 'battery') {
+                if (self::validBattery($series)) {
+                    $battery = [
+                        'timestamp' => $timestamp,
+                        'soc' => $series->soc,
+                        'watts' => $series->watts,
+                        'targetSoc' => $series->targetSoc ?? null,
+                        'remainingMinutes' => $series->remainingMinutes ?? null,
+                    ];
+                } else {
+                    $counts['invalid']++;
+                }
+                continue;
+            }
             if ($widget !== 'energy') {
                 $counts['ignored']++;
                 continue;
@@ -37,7 +52,7 @@ final class SymconSyncService
             foreach ($series as $name => $data) {
                 if (!in_array($name, self::SERIES, true)) {
                     $counts['ignored']++;
-                } elseif (!self::validSeries($data, $timestamp)) {
+                } elseif (!self::validSeries($data, $timestamp, true)) {
                     $counts['invalid']++;
                 } else {
                     $updates[$name] = $data;
@@ -45,14 +60,22 @@ final class SymconSyncService
             }
         }
 
-        if ($updates !== [] || $source !== null) {
-            $counts['updated'] = self::persist($updates, $timestamp, $source);
-            $counts['ignored'] += count($updates) - $counts['updated'];
+        // Alle fünf Reihen müssen aus derselben Lieferung kommen.
+        $ends = array_map(static fn(array $points): int => $points[array_key_last($points)][0], $updates);
+        if (count($updates) !== count(self::SERIES) || count(array_unique($ends)) !== 1) {
+            $counts['ignored'] += count($updates);
+            $updates = [];
+        }
+
+        $pending = count($updates) + (int) ($battery !== null);
+        if ($pending || $source !== null) {
+            $counts['updated'] = self::persist($updates, $timestamp, $source, $battery);
+            $counts['ignored'] += $pending - $counts['updated'];
         }
         return $counts;
     }
 
-    /** Liest den letzten gemeinsamen Stand ohne Schreibzugriff oder Neuberechnung. */
+    /** Liest den letzten gemeinsamen Stand ohne Schreibzugriff. */
     public static function hemsSnapshot(): array
     {
         $path = self::DIRECTORY . '/energy.lock';
@@ -68,15 +91,12 @@ final class SymconSyncService
             $energy = self::readEnergy(self::DIRECTORY . '/energy.json');
             $connections = self::readConnections(self::DIRECTORY . '/connections.json');
 
-            // Nur die für die Anzeige vorgesehenen Felder nach außen geben.
-            $series = [];
-            foreach ($energy as $name => $entry) {
-                $series[$name] = [
-                    'timestamp' => $entry->timestamp,
-                    'received' => $entry->received,
-                    'data' => $entry->data,
-                ];
+            $widgets = ['energy' => (object) self::energyWindow($energy)];
+            $battery = self::readBattery();
+            if ($battery !== null) {
+                $widgets['battery'] = $battery;
             }
+
             $sources = [];
             foreach ($connections as $name => $entry) {
                 $sources[$name] = ['received' => $entry->received];
@@ -85,7 +105,7 @@ final class SymconSyncService
             return [
                 'timestamp' => time(),
                 'connections' => (object) $sources,
-                'widgets' => ['energy' => (object) $series],
+                'widgets' => $widgets,
             ];
         } finally {
             if ($lock !== null) {
@@ -94,8 +114,38 @@ final class SymconSyncService
         }
     }
 
+    /** Auch ältere, versetzte Bestände nur bis zur letzten gemeinsamen Minute anzeigen. */
+    private static function energyWindow(array $energy): array
+    {
+        $values = [];
+        $common = null;
+        foreach (self::SERIES as $name) {
+            $values[$name] = array_column($energy[$name]->data ?? [], 1, 0);
+            $common = $common === null ? $values[$name] : array_intersect_key($common, $values[$name]);
+        }
+        $times = array_filter(array_keys($common), static fn(int $t): bool => $t % 60 === 0);
+        if (!$times) {
+            return [];
+        }
+        $end = max($times);
+        $start = $end - 900;
+        $result = ['window' => ['start' => $start, 'end' => $end]];
+        foreach ($values as $name => $points) {
+            $data = [];
+            for ($t = $start; $t <= $end; $t += 60) {
+                $data[] = [$t, $points[$t] ?? null];
+            }
+            $result[$name] = [
+                'timestamp' => $energy[$name]->timestamp,
+                'received' => $energy[$name]->received,
+                'data' => $data,
+            ];
+        }
+        return $result;
+    }
+
     /** Akzeptiert aufsteigende Zeit-Wert-Paare, auch bei fehlenden Minuten. */
-    private static function validSeries(mixed $data, int $timestamp): bool
+    private static function validSeries(mixed $data, int $timestamp, bool $incoming = false): bool
     {
         if (!is_array($data) || $data === [] || count($data) > 16) {
             return false;
@@ -107,6 +157,7 @@ final class SymconSyncService
             }
             [$time, $value] = $point;
             if (!is_int($time) || $time <= $previous || $time > $timestamp
+                || ($incoming && $time % 60 !== 0)
                 || (!is_int($value) && !is_float($value)) || !is_finite($value)) {
                 return false;
             }
@@ -115,8 +166,31 @@ final class SymconSyncService
         return $previous - $data[0][0] <= 900;
     }
 
+    /** Istwerte sind Pflicht, die Ladeplanung darf zeitweise fehlen. */
+    private static function validBattery(mixed $value): bool
+    {
+        $soc = $value->soc ?? null;
+        $target = $value->targetSoc ?? null;
+        $minutes = $value->remainingMinutes ?? null;
+        return (is_int($soc) || is_float($soc)) && $soc >= 0 && $soc <= 100
+            && is_int($value->watts ?? null)
+            && ($target === null || (is_int($target) && $target >= 0 && $target <= 100))
+            && ($minutes === null || (is_int($minutes) && $minutes >= 0));
+    }
+
+    /** Eine unlesbare Batteriedatei soll den Energieverlauf nicht unterbrechen. */
+    private static function readBattery(): ?object
+    {
+        try {
+            $value = (object) self::readState(self::DIRECTORY . '/battery.json');
+        } catch (RuntimeException | JsonException) {
+            return null;
+        }
+        return is_int($value->timestamp ?? null) && self::validBattery($value) ? $value : null;
+    }
+
     /** Sperrt den gesamten Lese-/Änderungszyklus für beide Symcon-Installationen. */
-    private static function persist(array $updates, int $timestamp, ?string $source): int
+    private static function persist(array $updates, int $timestamp, ?string $source, ?array $battery): int
     {
         $dir = self::DIRECTORY;
         if (!is_dir($dir) && !@mkdir($dir, 0750) && !is_dir($dir)) {
@@ -133,7 +207,11 @@ final class SymconSyncService
             $file = $dir . '/connections.json';
             $connections = $source === null ? [] : self::readConnections($file);
             $received = time();
-            $updated = $updates === [] ? 0 : self::merge($updates, $timestamp, $received);
+            $updated = $updates === [] ? 0 : self::replaceEnergy($updates, $timestamp, $received);
+            if ($battery !== null && $timestamp > (self::readBattery()?->timestamp ?? 0)) {
+                self::save(self::DIRECTORY . '/battery.json', $battery);
+                $updated++;
+            }
             if ($source !== null) {
                 $connections[$source] = ['received' => $received];
                 self::save($file, $connections);
@@ -144,31 +222,22 @@ final class SymconSyncService
         }
     }
 
-    /** Ergänzt nur aktuelle Messreihen unabhängig von der Quelle. */
-    private static function merge(array $updates, int $timestamp, int $received): int
+    /** Bei verspäteter Lieferung bleibt das gesamte bisherige Widget erhalten. */
+    private static function replaceEnergy(array $updates, int $timestamp, int $received): int
     {
         $file = self::DIRECTORY . '/energy.json';
-        $state = self::readEnergy($file);
-        $updated = 0;
+        $old = self::readEnergy($file);
+        $state = [];
         foreach ($updates as $name => $data) {
-            $old = $state[$name] ?? null;
-            if ($old !== null) {
-                $last = $old->data[array_key_last($old->data)][0];
-                if ($timestamp <= $old->timestamp || $data[array_key_last($data)][0] < $last) {
-                    continue;
-                }
+            $entry = $old[$name] ?? null;
+            if ($entry !== null && ($timestamp <= $entry->timestamp
+                || $data[array_key_last($data)][0] < $entry->data[array_key_last($entry->data)][0])) {
+                return 0;
             }
-            $state[$name] = [
-                'timestamp' => $timestamp,
-                'received' => $received,
-                'data' => $data,
-            ];
-            $updated++;
+            $state[$name] = ['timestamp' => $timestamp, 'received' => $received, 'data' => $data];
         }
-        if ($updated > 0) {
-            self::save($file, $state);
-        }
-        return $updated;
+        self::save($file, $state);
+        return count($state);
     }
 
     /** Verhindert, dass eine beschädigte Datei als leerer Erstbestand überschrieben wird. */

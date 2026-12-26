@@ -14,7 +14,7 @@ final class hems
         }
 
         Html::title('HEMS – Pakabu');
-        return Html::page('hems')->header('Cache-Control', 'no-store');
+        return Html::page('hems', 200, 'hems')->header('Cache-Control', 'no-store');
     }
 
     /** Liefert dem Dashboard JSON, auch wenn die Anmeldung inzwischen abgelaufen ist. */
